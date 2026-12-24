@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex, nofollow">
+<title>情報探索課題</title>
+<style>
+:root{--g:#2C5F2D;--g2:#f0f7e8;--tx:#222;--mt:#666;--bd:#d8e0d2;--wn:#b3261e;--am:#fdf1d8}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'Helvetica Neue',Arial,'Hiragino Sans','Yu Gothic',sans-serif;background:#f5f5f5;color:var(--tx);line-height:1.7}
+header{background:var(--g);color:#fff;padding:12px 20px;display:flex;justify-content:space-between;align-items:center}
+header h1{font-size:17px;font-weight:500}
+#pidtag{font-size:13px;opacity:.9}
+main{max-width:760px;margin:20px auto;padding:0 16px}
+.card{background:#fff;border:1px solid var(--bd);border-radius:10px;padding:20px 22px;margin-bottom:16px}
+.card h2{font-size:17px;color:var(--g);margin-bottom:10px}
+.card h3{font-size:14px;color:var(--mt);margin-bottom:8px}
+p{margin-bottom:8px}
+.small{font-size:12px;color:var(--mt)}
+.qhead{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;font-weight:600;color:var(--g)}
+#timer{font-size:14px;background:var(--am);padding:2px 10px;border-radius:12px;color:#7a4b00}
+.qtext{font-size:17px;font-weight:600;margin:6px 0 8px}
+.opts label{display:block;padding:13px 14px;border:1px solid var(--bd);border-radius:8px;margin:6px 0;cursor:pointer}
+.opts label:hover{background:var(--g2)}
+.opts input{margin-right:8px}
+select{padding:9px 12px;border:1px solid #bbb;border-radius:6px;font-size:16px;margin:0 6px}
+input[type=text]{padding:9px 10px;border:1px solid #bbb;border-radius:6px;font-size:16px;width:200px}
+.btn{display:inline-block;background:var(--g);color:#fff;border:0;border-radius:8px;padding:12px 26px;min-height:46px;font-size:16px;cursor:pointer;text-decoration:none;margin-top:10px}
+.btn.sec{background:#fff;color:var(--g);border:1.5px solid var(--g);margin:0}
+.warn{color:var(--wn);font-size:13px;min-height:18px}
+.sites{list-style:none}
+.sites li{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid #eee;font-size:14px}
+.sites li span{color:var(--mt);font-size:12px;text-align:right}
+.rule{background:var(--g2);border-radius:8px;padding:10px 14px;margin:10px 0;font-size:14px}
+.rule li{margin-left:18px}
+.fb{background:var(--am);border-radius:8px;padding:8px 12px;margin-bottom:10px;font-size:14px}
+</style>
+</head>
+<body>
+<header><h1>長野県の農産物 情報探索課題</h1><span id="pidtag"></span></header>
+<main id="root"></main>
+
+<script>
+// ===================== 設定（ここを書き換える） =====================
+const CONFIG = {
+  // Google Apps Script のウェブアプリURL（gas_logger_v2.gs をデプロイして発行されたもの）。空なら送信せず端末内にだけ保存する。
+  ENDPOINT: "",
+  // 事後アンケート（Googleフォーム）の事前入力リンク。IDの欄の値を ZZZ にして取得し、ここに貼る。
+  POST_FORM_URL: "https://docs.google.com/forms/d/e/1FAIpQLSc1nJNVNJtsgruEAt5EWUCzk5gO7jWuX_VCEFo2EotFHm1yWw/viewform?usp=publish-editor",
+  // 既存サイト群がPCで使う固定の3サイト（iPadには名前と内容だけを表示する）
+  SITES: [
+    {name:"しあわせ信州", info:"全国シェア・シェア割合"},
+    {name:"デジタル農活信州", info:"主な産地"},
+    {name:"JA全農長野", info:"収穫（出荷）時期・標高・主な栄養価"}
+  ],
+  SHOW_TIMER: true
+};
+// ===================== 問題（正解はこのファイルに入れない：スプレッドシートの「正解」シートで採点） =====================
+// ※問題文・選択肢は、3サイトの実際のページで正解を確かめてから確定すること。
+// type: single（1つ選ぶ）／multi（すべて選ぶ）／range（開始月と終了月）。limit は上限秒数。
+const ITEMS = [
+  {id:'P0', practice:true, limit:120, type:'single', text:'えのきたけの主な産地に含まれる市町村はどれですか。', options:['中野市','松本市','佐久市','飯田市'], practiceAnswer:'中野市'},
+  {id:'Q1', limit:90,  type:'range',  text:'ズッキーニの収穫（出荷）時期は、何月から何月ですか。'},
+  {id:'Q2', limit:90,  type:'single', text:'りんごの主な産地に含まれる市町村はどれですか。', options:['須坂市','上田市','大町市','駒ヶ根市']},
+  {id:'Q3', limit:120, type:'multi',  text:'全国シェア1位で、収穫（出荷）時期が通年のきのこを、すべて選んでください。', options:['エリンギ','えのきたけ','ぶなしめじ','まつたけ','なめこ']},
+  {id:'Q4', limit:120, type:'single', text:'主な産地に茅野市が含まれる野菜のうち、標高の上限が最も高いものはどれですか。', options:['レタス','セロリ','パセリ','白菜']},
+  {id:'Q5', limit:180, type:'single', text:'全国シェア1位で、主な産地に塩尻市が含まれ、9月に収穫（出荷）できる作物はどれですか。', options:['レタス','パセリ','ぶどう','白菜']}
+];
+// ====================================================================================
+const params = new URLSearchParams(location.search);
+const root = document.getElementById('root');
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const sid = Date.now().toString(36) + Math.random().toString(36).slice(2,6);
+let pid = (params.get('pid') || '').trim().toUpperCase();
+let cond = '', cur = null, timerId = null, running = false;
+const store = [], retry = [];
+
+function condOf(id){ const c = id.charAt(0); return c==='A' ? 'app' : c==='E' ? 'existing' : ''; }
+function validId(id){ return /^[AE]\d{2,3}$/.test(id); }
+function h(html){ root.innerHTML = html; window.scrollTo(0,0); }
+function resourcesHTML(){
+  if (cond === 'app') return '<p>調べるツール：<b>PCに表示されているアプリ</b>（長野県 農作物・特産品マップ）</p>';
+  return '<p>調べるツール：<b>PCに表示されている3つのサイトだけ</b></p><ul class="sites">' +
+    CONFIG.SITES.map(s => `<li><b>${esc(s.name)}</b><span>${esc(s.info)}</span></li>`).join('') + '</ul>';
+}
+function resetHint(){
+  return cond === 'app'
+    ? 'PCのアプリで「フィルターをリセット」を押し、地図を最初の状態に戻してから'
+    : 'PCの3つのサイトを、それぞれ最初のページ（トップ）に戻してから';
+}
+function fmtLimit(s){ return s % 60 === 0 ? (s/60) + '分' : s + '秒'; }
+
+// ---- 送信（Apps Script）と端末内バックアップ ----
+function send(row){
+  store.push(row);
+  try { localStorage.setItem('task_' + pid + '_' + sid, JSON.stringify(store)); } catch(e){}
+  post(row);
+}
+function post(row){
+  if (!CONFIG.ENDPOINT) return;
+  try {
+    fetch(CONFIG.ENDPOINT, {method:'POST', mode:'no-cors', keepalive:true, headers:{'Content-Type':'text/plain'}, body:JSON.stringify({kind:'task', row})})
+      .catch(() => retry.push(row));
+  } catch(e){ retry.push(row); }
+}
+setInterval(() => { while (retry.length) post(retry.shift()); }, 5000);
+
+// ---- 画面 ----
+function start(){
+  cond = condOf(pid);
+  if (!validId(pid)) return renderId();
+  $('pidtag').textContent = '参加者ID：' + pid;
+  renderIntro();
+}
+function renderId(msg){
+  h(`<div class="card"><h2>参加者ID</h2><p>実施者から伝えられた参加者ID（例：A01、E01）を入力してください。</p>
+  <input type="text" id="pidin" autocomplete="off" value="${esc(pid)}"><p class="warn" id="idmsg">${msg||''}</p>
+  <button class="btn" id="idok">次へ</button></div>`);
+  $('idok').onclick = () => {
+    const v = $('pidin').value.trim().toUpperCase();
+    if (!validId(v)) { $('idmsg').textContent = 'IDの形式が正しくありません（例：A01）。'; return; }
+    pid = v; start();
+  };
+}
+function renderIntro(){
+  const how = cond === 'app'
+    ? '<p>答えは、<b>PCに表示されているアプリ</b>（長野県 農作物・特産品マップ）で調べてください。</p>'
+    : '<p>答えは、<b>PCに表示されている次の3つのサイトだけ</b>を使って調べてください。</p>' + resourcesHTML();
+  h(`<div class="card"><h2>課題の説明</h2>
+  <p>これから、長野県の農産物に関する問題が、練習1問と本番5問、出ます。</p>${how}
+  <div class="rule"><ul>
+   <li>検索エンジンや、上記以外のサイトは使わないでください。</li>
+   <li><b>調べるのはPC、答えを選ぶのはこのiPad</b>（このページ）です。</li>
+   <li>問題ごとに時間の上限があります。分からないときは「わからない」を選んでください。</li>
+   <li>途中でこのページを閉じたり、再読み込みしたりしないでください。PCの画面を操作しても構いません。</li>
+  </ul></div>
+  <p class="small">問題に答える前に、調べるツールの使い方を、実施者が説明します。</p>
+  <button class="btn" id="ok">練習問題に進む</button></div>`);
+  $('ok').onclick = () => renderReady(0);
+}
+function renderReady(i, fb){
+  const it = ITEMS[i];
+  const label = it.practice ? '練習問題' : `問題 ${i} / ${ITEMS.length - 1}`;
+  h(`<div class="card"><h2>${label}</h2>${fb || ''}
+  <div class="rule">${resetHint()}、「開始」を押してください。</div>
+  <p>準備ができたら「開始」を押してください。<b>押した瞬間から時間が計られます。</b></p>
+  <p>この問題の上限時間：<b>${fmtLimit(it.limit)}</b>（上限を過ぎると、自動的に次へ進みます）</p>
+  <button class="btn" id="go">開始</button></div>`);
+  $('go').onclick = () => startQ(i);
+}
+function answerHTML(it){
+  if (it.type === 'range') {
+    const opt = '<option value="">選択</option>' + Array.from({length:12}, (_, k) => `<option value="${k+1}">${k+1}月</option>`).join('');
+    return `<p><select id="ms">${opt}</select> から <select id="me">${opt}</select></p><div class="opts"><label><input type="checkbox" id="dk"> わからない</label></div>`;
+  }
+  const t = it.type === 'multi' ? 'checkbox' : 'radio';
+  return '<div class="opts">' + it.options.map(o => `<label><input type="${t}" name="a" value="${esc(o)}">${esc(o)}</label>`).join('') +
+         `<label><input type="${t}" name="a" value="わからない" id="dk">わからない</label></div>`;
+}
+function readAnswer(it){
+  if (it.type === 'range') {
+    if ($('dk').checked) return 'わからない';
+    const s = $('ms').value, e = $('me').value;
+    return (s && e) ? `${s}-${e}` : null;
+  }
+  const chosen = [...document.querySelectorAll('input[name=a]:checked')].map(x => x.value);
+  if (!chosen.length) return null;
+  if (chosen.includes('わからない')) return 'わからない';
+  if (it.type === 'single') return chosen[0];
+  return it.options.filter(o => chosen.includes(o)).join('|');
+}
+function startQ(i){
+  const it = ITEMS[i];
+  cur = {i, it, shown:new Date().toISOString(), p0:performance.now(), done:false};
+  running = true;
+  const label = it.practice ? '練習問題' : `問題 ${i} / ${ITEMS.length - 1}`;
+  h(`<div class="card"><div class="qhead"><span>${label}</span><span id="timer"></span></div>
+  <p class="qtext">${esc(it.text)}</p><p class="small">各サイトに記載のある情報にもとづいて答えてください。</p>
+  <div id="ans">${answerHTML(it)}</div><p class="warn" id="msg"></p><button class="btn" id="sub">回答する</button></div>
+  <div class="card"><h3>調べるツール</h3>${resourcesHTML()}</div>`);
+  const dk = $('dk');
+  if (it.type === 'multi') {
+    document.querySelectorAll('input[name=a]').forEach(x => x.onchange = () => {
+      if (x === dk && dk.checked) document.querySelectorAll('input[name=a]').forEach(y => { if (y !== dk) y.checked = false; });
+      else if (x !== dk && x.checked) dk.checked = false;
+    });
+  }
+  $('sub').onclick = () => {
+    if (readAnswer(it) === null) { $('msg').textContent = '回答を選んでください（分からないときは「わからない」）。'; return; }
+    finish(false);
+  };
+  timerId = setInterval(() => {
+    const left = Math.max(0, it.limit - (performance.now() - cur.p0) / 1000);
+    if (CONFIG.SHOW_TIMER && $('timer')) $('timer').textContent = '残り ' + Math.ceil(left) + ' 秒';
+    if (left <= 0) finish(true);
+  }, 200);
+}
+function finish(timedOut){
+  if (!cur || cur.done) return;
+  cur.done = true; running = false; clearInterval(timerId);
+  const it = cur.it, ans = readAnswer(it);
+  const elapsed = Math.round((performance.now() - cur.p0) / 100) / 10;
+  send({pid, cond, sid, qid:it.id, practice:!!it.practice, shown_at:cur.shown, submitted_at:new Date().toISOString(),
+        seconds:timedOut ? it.limit : Math.min(elapsed, it.limit), timed_out:timedOut, answer:ans === null ? '' : ans,
+        limit:it.limit});
+  const i = cur.i;
+  let fb = '';
+  if (it.practice) fb = `<div class="fb">練習の正解は「${esc(it.practiceAnswer)}」です（あなたの回答：${esc(ans === null ? '未回答' : ans)}）。</div>`;
+  else if (timedOut) fb = '<div class="fb">上限時間になったため、次へ進みました。</div>';
+  if (i + 1 < ITEMS.length) renderReady(i + 1, fb); else renderDone();
+}
+function renderDone(){
+  const url = CONFIG.POST_FORM_URL.replace('ZZZ', encodeURIComponent(pid));
+  h(`<div class="card"><h2>課題は以上です</h2><p>ご協力ありがとうございました。続いて、<b>事後アンケート</b>に答えてください。</p>
+  <a class="btn" href="${esc(url)}">事後アンケートへ進む</a>
+  ${params.get('debug') === '1' ? '<p><button class="btn sec" id="csv">記録をCSV保存（実施者用）</button></p>' : ''}</div>`);
+  if ($('csv')) $('csv').onclick = downloadCSV;
+}
+function downloadCSV(){
+  const cols = ['pid','cond','sid','qid','practice','shown_at','submitted_at','seconds','timed_out','answer','limit'];
+  const e = v => '"' + String(v).replace(/"/g, '""') + '"';
+  const rows = [cols].concat(store.map(r => cols.map(c => r[c])));
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob(['\ufeff' + rows.map(r => r.map(e).join(',')).join('\n')], {type:'text/csv'}));
+  a.download = 'task_' + pid + '_' + sid + '.csv'; a.click();
+}
+window.addEventListener('beforeunload', e => { if (running) { e.preventDefault(); e.returnValue = ''; } });
+start();
+</script>
+</body>
+</html>
